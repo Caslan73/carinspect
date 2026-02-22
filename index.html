@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CarInspect – Schadensdokumentation</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+:root {
+  --bg:#f0f0ec; --surface:#fff; --surface2:#f7f7f4; --border:#e0e0d8;
+  --text:#1a1a18; --muted:#888880; --accent:#e63a1e; --accent2:#1a1a18;
+  --success:#2d8a4e; --warn:#d97706; --radius:4px; --drive:#1a73e8;
+}
+body { font-family:'Barlow',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+/* NAV */
+nav { background:var(--accent2); color:white; padding:0 1.5rem; display:flex; align-items:center; justify-content:space-between; height:56px; position:sticky; top:0; z-index:100; box-shadow:0 2px 12px rgba(0,0,0,.2); gap:1rem; }
+.nav-brand { font-family:'Barlow Condensed',sans-serif; font-size:1.5rem; font-weight:800; letter-spacing:.04em; white-space:nowrap; }
+.nav-brand span { color:var(--accent); }
+.nav-tabs { display:flex; }
+.nav-tab { padding:.4rem 1rem; font-family:'Barlow Condensed',sans-serif; font-size:.8rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:rgba(255,255,255,.6); border:none; background:transparent; cursor:pointer; border-bottom:2px solid transparent; transition:all .15s; white-space:nowrap; }
+.nav-tab.active { color:white; border-bottom-color:var(--accent); }
+.nav-tab:hover { color:white; }
+.nav-actions { display:flex; gap:.5rem; align-items:center; flex-shrink:0; }
+
+/* GOOGLE USER BADGE */
+.user-badge { display:flex; align-items:center; gap:.5rem; background:rgba(255,255,255,.1); border-radius:100px; padding:.3rem .8rem .3rem .4rem; cursor:pointer; transition:background .15s; }
+.user-badge:hover { background:rgba(255,255,255,.2); }
+.user-avatar { width:26px; height:26px; border-radius:50%; border:2px solid rgba(255,255,255,.3); object-fit:cover; }
+.user-name { font-size:.72rem; font-family:'Barlow Condensed',sans-serif; font-weight:700; letter-spacing:.04em; color:white; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.drive-dot { width:7px; height:7px; border-radius:50%; background:#4ade80; flex-shrink:0; }
+
+/* LAYOUT */
+.app { max-width:1100px; margin:0 auto; padding:2rem 1.5rem; }
+.main-view { display:none; }
+.main-view.active { display:block; }
+
+/* STEPPER */
+.stepper { display:flex; margin-bottom:2rem; border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; background:var(--surface); }
+.step { flex:1; padding:.9rem .8rem; font-family:'Barlow Condensed',sans-serif; font-size:.82rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); border-right:1px solid var(--border); display:flex; align-items:center; gap:.4rem; cursor:pointer; transition:background .15s,color .15s; }
+.step:last-child { border-right:none; }
+.step.active { background:var(--accent); color:white; }
+.step.done { background:var(--surface2); color:var(--success); }
+.step-num { width:20px; height:20px; border-radius:50%; background:currentColor; color:white; display:flex; align-items:center; justify-content:center; font-size:.65rem; flex-shrink:0; opacity:.3; }
+.step.active .step-num { opacity:1; background:rgba(255,255,255,.3); }
+.step.done .step-num { opacity:1; background:var(--success); color:white; }
+
+/* PANELS */
+.panel { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; margin-bottom:1.5rem; }
+.panel-header { background:var(--accent2); color:white; padding:.8rem 1.3rem; font-family:'Barlow Condensed',sans-serif; font-size:1rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; display:flex; align-items:center; gap:.5rem; }
+.panel-body { padding:1.5rem; }
+
+/* FORMS */
+.form-grid { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+.form-group { display:flex; flex-direction:column; gap:.35rem; }
+label { font-size:.72rem; font-weight:600; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+input[type=text],input[type=date],input[type=number],select,textarea { border:1.5px solid var(--border); border-radius:var(--radius); padding:.6rem .8rem; font-family:'Barlow',sans-serif; font-size:.9rem; color:var(--text); background:var(--bg); outline:none; transition:border-color .15s; width:100%; }
+input:focus,select:focus,textarea:focus { border-color:var(--accent); background:white; }
+textarea { resize:vertical; min-height:80px; }
+
+/* DAMAGE */
+.damage-list { display:flex; flex-direction:column; gap:.8rem; }
+.damage-item { border:1.5px solid var(--border); border-radius:var(--radius); overflow:hidden; animation:slideIn .2s ease; }
+@keyframes slideIn { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+.damage-item-header { background:var(--surface2); padding:.7rem 1rem; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--border); }
+.damage-num { font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:.9rem; color:var(--accent); letter-spacing:.05em; }
+.damage-item-body { padding:1rem; display:flex; flex-direction:column; gap:.8rem; }
+
+/* PHOTO */
+.photo-zone { border:2px dashed var(--border); border-radius:var(--radius); padding:1.2rem; text-align:center; cursor:pointer; transition:border-color .15s,background .15s; position:relative; }
+.photo-zone:hover { border-color:var(--accent); background:#fff5f3; }
+.photo-zone input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+.photo-zone-label { font-size:.8rem; color:var(--muted); pointer-events:none; }
+.photo-zone-label strong { color:var(--accent); }
+.photo-previews { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.5rem; }
+.photo-thumb { position:relative; width:72px; height:72px; border-radius:var(--radius); overflow:hidden; border:2px solid var(--border); }
+.photo-thumb img { width:100%; height:100%; object-fit:cover; }
+.photo-thumb .del-photo { position:absolute; top:2px; right:2px; width:16px; height:16px; background:var(--accent); color:white; border:none; border-radius:50%; font-size:9px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+
+/* SEVERITY */
+.severity-row { display:flex; gap:.5rem; }
+.sev-btn { flex:1; padding:.45rem .3rem; border:1.5px solid var(--border); border-radius:var(--radius); background:var(--bg); font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:.75rem; letter-spacing:.04em; text-transform:uppercase; cursor:pointer; transition:all .15s; }
+.sev-btn[data-sev=leicht].active   { background:#dcfce7; border-color:var(--success); color:var(--success); }
+.sev-btn[data-sev=mittel].active   { background:#fef3c7; border-color:var(--warn); color:var(--warn); }
+.sev-btn[data-sev=schwer].active   { background:#fee2e2; border-color:var(--accent); color:var(--accent); }
+.sev-btn[data-sev=totalschaden].active { background:#1a1a18; border-color:#1a1a18; color:white; }
+
+/* CAR ZONES */
+.car-diagram-wrap { background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius); padding:1rem; text-align:center; }
+.car-diagram-wrap p { font-size:.72rem; color:var(--muted); margin-bottom:.5rem; font-style:italic; }
+.car-zones { display:grid; grid-template-columns:repeat(3,1fr); gap:.3rem; max-width:280px; margin:0 auto; }
+.zone-btn { padding:.4rem .3rem; border:1.5px solid var(--border); border-radius:var(--radius); background:var(--bg); font-size:.68rem; font-weight:600; cursor:pointer; transition:all .15s; color:var(--muted); }
+.zone-btn:hover { border-color:var(--accent); color:var(--accent); }
+.zone-btn.selected { background:var(--accent); border-color:var(--accent); color:white; }
+
+/* REPORT */
+.report-preview { background:white; border:2px solid var(--accent2); border-radius:var(--radius); padding:2rem; }
+.report-header { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:3px solid var(--accent); padding-bottom:1rem; margin-bottom:1.5rem; }
+.report-title { font-family:'Barlow Condensed',sans-serif; font-size:2rem; font-weight:800; letter-spacing:.04em; line-height:1; }
+.report-title span { color:var(--accent); }
+.report-meta { text-align:right; font-size:.78rem; color:var(--muted); line-height:1.6; }
+.report-section { margin-bottom:1.2rem; }
+.report-section h3 { font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:.85rem; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--border); padding-bottom:.3rem; margin-bottom:.7rem; }
+.report-row { display:flex; gap:2rem; font-size:.85rem; margin-bottom:.3rem; }
+.report-row strong { min-width:140px; color:var(--muted); font-weight:600; }
+.damage-badge { display:inline-block; padding:.15rem .6rem; border-radius:2px; font-size:.72rem; font-weight:700; font-family:'Barlow Condensed',sans-serif; letter-spacing:.06em; text-transform:uppercase; }
+.sev-leicht { background:#dcfce7; color:var(--success); }
+.sev-mittel { background:#fef3c7; color:var(--warn); }
+.sev-schwer { background:#fee2e2; color:var(--accent); }
+.sev-totalschaden { background:var(--accent2); color:white; }
+.damage-report-item { border:1px solid var(--border); border-radius:var(--radius); padding:.8rem; margin-bottom:.6rem; }
+.damage-report-item h4 { font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:.95rem; margin-bottom:.4rem; display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
+.report-photos { display:flex; gap:.4rem; margin-top:.5rem; flex-wrap:wrap; }
+.report-photos img { width:70px; height:70px; object-fit:cover; border-radius:2px; border:1px solid var(--border); }
+
+/* BUTTONS */
+.btn { font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:.88rem; letter-spacing:.07em; text-transform:uppercase; padding:.6rem 1.2rem; border-radius:var(--radius); border:none; cursor:pointer; transition:all .15s; display:inline-flex; align-items:center; gap:.4rem; }
+.btn:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 4px 12px rgba(0,0,0,.15); }
+.btn:active { transform:translateY(0); }
+.btn:disabled { opacity:.45; cursor:not-allowed; transform:none !important; }
+.btn-primary { background:var(--accent); color:white; }
+.btn-dark { background:var(--accent2); color:white; }
+.btn-outline { background:transparent; border:1.5px solid var(--border); color:var(--text); }
+.btn-drive { background:var(--drive); color:white; }
+.btn-google { background:white; color:#444; border:1.5px solid #ddd; font-size:.85rem; }
+.btn-sm { font-size:.72rem; padding:.35rem .8rem; }
+.btn-danger { background:transparent; border:1.5px solid var(--accent); color:var(--accent); }
+.btn-row { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; }
+
+/* PROGRESS */
+.drive-upload-progress { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:1.2rem 1.5rem; margin-bottom:1.5rem; display:none; }
+.progress-bar-wrap { background:var(--border); border-radius:100px; height:6px; margin-top:.6rem; overflow:hidden; }
+.progress-bar { height:100%; background:var(--drive); border-radius:100px; transition:width .4s ease; width:0%; }
+.progress-label { font-size:.78rem; color:var(--muted); display:flex; justify-content:space-between; margin-top:.3rem; }
+
+/* OAUTH SCREEN */
+.oauth-screen { text-align:center; padding:3rem 2rem; }
+.oauth-screen h2 { font-family:'Barlow Condensed',sans-serif; font-size:1.8rem; font-weight:800; margin-bottom:.5rem; }
+.oauth-screen p { color:var(--muted); font-size:.88rem; line-height:1.6; max-width:420px; margin:0 auto 1.5rem; }
+.oauth-steps { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:1.2rem 1.5rem; max-width:480px; margin:0 auto 1.5rem; text-align:left; }
+.oauth-step { display:flex; gap:.8rem; margin-bottom:.8rem; font-size:.82rem; line-height:1.5; }
+.oauth-step:last-child { margin-bottom:0; }
+.oauth-step-num { width:22px; height:22px; border-radius:50%; background:var(--drive); color:white; display:flex; align-items:center; justify-content:center; font-size:.7rem; font-weight:800; flex-shrink:0; margin-top:.1rem; }
+.client-id-form { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:1.5rem; max-width:480px; margin:0 auto; text-align:left; }
+
+/* ARCHIVE */
+.drive-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:1rem; }
+.drive-card { background:var(--surface); border:1px solid var(--border); border-radius:8px; overflow:hidden; transition:box-shadow .15s,transform .15s; }
+.drive-card:hover { box-shadow:0 4px 16px rgba(0,0,0,.1); transform:translateY(-2px); }
+.drive-card-thumb { height:120px; background:linear-gradient(135deg,#f0f0ec,#e8e8e4); display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden; }
+.drive-card-thumb img { width:100%; height:100%; object-fit:cover; }
+.drive-card-body { padding:1rem; }
+.drive-card-kfz { font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:1.1rem; margin-bottom:.2rem; }
+.drive-card-meta { font-size:.75rem; color:var(--muted); margin-bottom:.8rem; line-height:1.6; }
+.drive-card-actions { display:flex; gap:.4rem; flex-wrap:wrap; }
+.drive-empty { text-align:center; padding:3rem; color:var(--muted); grid-column:1/-1; }
+
+/* MODAL */
+.modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:200; align-items:center; justify-content:center; }
+.modal-overlay.open { display:flex; }
+.modal { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:2rem; width:100%; max-width:500px; margin:1rem; max-height:90vh; overflow-y:auto; }
+.modal-title { font-family:'Barlow Condensed',sans-serif; font-size:1.2rem; font-weight:800; margin-bottom:1.2rem; display:flex; justify-content:space-between; align-items:center; }
+.modal-close { background:none; border:none; font-size:1.2rem; cursor:pointer; color:var(--muted); }
+
+.page { display:none; }
+.page.active { display:block; }
+
+/* DRIVE LINK BADGE */
+.drive-link-badge { display:inline-flex; align-items:center; gap:.3rem; background:#e8f0fe; color:var(--drive); padding:.2rem .6rem; border-radius:100px; font-size:.68rem; font-weight:700; font-family:'Barlow Condensed',sans-serif; text-decoration:none; letter-spacing:.04em; }
+.drive-link-badge:hover { background:#d2e3fc; }
+
+/* PERSPECTIVE BUTTONS */
+.persp-btn { padding:.35rem .7rem; border:1.5px solid var(--border); border-radius:100px; background:var(--bg); font-size:.72rem; font-weight:600; cursor:pointer; transition:all .15s; color:var(--muted); white-space:nowrap; }
+.persp-btn:hover { border-color:var(--accent); color:var(--accent); }
+.persp-btn.active { background:var(--accent); border-color:var(--accent); color:white; }
+
+/* SIGNATURE */
+.sig-panel { border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+.sig-panel-header { background:var(--surface2); padding:.6rem 1rem; font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); }
+.sig-canvas-wrap { position:relative; background:white; cursor:crosshair; touch-action:none; }
+.sig-canvas-wrap canvas { display:block; width:100%; }
+.sig-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.82rem; color:#ccc; pointer-events:none; font-style:italic; transition:opacity .2s; }
+.sig-actions { display:flex; gap:.4rem; padding:.5rem .8rem; background:var(--surface2); border-top:1px solid var(--border); }
+.sig-done-badge { display:inline-flex; align-items:center; gap:.3rem; font-size:.72rem; font-family:'Barlow Condensed',sans-serif; font-weight:700; color:var(--success); letter-spacing:.04em; }
+
+@media(max-width:640px) { .form-grid{grid-template-columns:1fr} .car-zones{grid-template-columns:repeat(3,1fr)} .drive-grid{grid-template-columns:1fr} nav{padding:0 1rem} .nav-brand{font-size:1.2rem} }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">Car<span>Inspect</span></div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" id="tab-erfassung" onclick="switchView('erfassung',this)">📋 Erfassung</button>
+    <button class="nav-tab" id="tab-drive" onclick="switchView('drive',this)">☁️ Archiv</button>
+  </div>
+  <div class="nav-actions">
+    <div id="nav-user-area">
+      <!-- filled by JS -->
+    </div>
+    <button class="btn btn-outline btn-sm" style="color:white;border-color:rgba(255,255,255,.3)" onclick="resetAll()">+ Neu</button>
+  </div>
+</nav>
+
+<div class="app">
+
+<!-- ══════════════════════════ VIEW: ERFASSUNG ══════════════════════════ -->
+<div class="main-view active" id="view-erfassung">
+  <div class="stepper">
+    <div class="step active" onclick="goTo(1)" id="step1"><div class="step-num">1</div> Fahrzeugdaten</div>
+    <div class="step" onclick="goTo(2)" id="step2"><div class="step-num">2</div> Schäden</div>
+    <div class="step" onclick="goTo(3)" id="step3"><div class="step-num">3</div> Bericht</div>
+  </div>
+
+  <!-- PAGE 1 -->
+  <div class="page active" id="page1">
+    <div class="panel">
+      <div class="panel-header">🚗 Fahrzeugdaten</div>
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="form-group"><label>Kennzeichen *</label><input type="text" id="kfz" placeholder="B-AB 1234" style="text-transform:uppercase;font-weight:700;font-size:1rem;letter-spacing:.08em"></div>
+          <div class="form-group"><label>Telefonnummer</label><input type="text" id="typ" placeholder="+49 151 12345678"></div>
+          <div class="form-group"><label>Hersteller</label><input type="text" id="hersteller" placeholder="z.B. BMW, VW, Mercedes"></div>
+          <div class="form-group"><label>Modell</label><input type="text" id="modell" placeholder="z.B. 3er, Golf, E-Klasse"></div>
+          <div class="form-group"><label>Auftraggeber E-Mail</label><input type="text" id="baujahr" placeholder="kontakt@beispiel.de"></div>
+          <div class="form-group"><label>Farbe</label><input type="text" id="farbe" placeholder="z.B. Schwarz Metallic"></div>
+          <div class="form-group"><label>Kilometerstand</label><input type="number" id="km" placeholder="45000"></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-header">👤 Auftraggeber</div>
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="form-group"><label>Name / Firma *</label><input type="text" id="kunde" placeholder="Max Mustermann"></div>
+          <div class="form-group"><label>Datum der Aufnahme</label><input type="date" id="datum"></div>
+          <div class="form-group"><label>Gutachter / Sachbearbeiter</label><input type="text" id="gutachter" placeholder="Name des Sachbearbeiters"></div>
+          <div class="form-group"><label>Auftragsnummer</label><input type="text" id="auftrag" placeholder="WS-2024-0001"></div>
+        </div>
+      </div>
+    </div>
+    <div class="btn-row" style="justify-content:flex-end">
+      <button class="btn btn-primary" onclick="goTo(2)">Weiter zu Schäden →</button>
+    </div>
+  </div>
+
+  <!-- PAGE 2 -->
+  <div class="page" id="page2">
+    <div class="panel">
+      <div class="panel-header">⚠️ Schadensdokumentation</div>
+      <div class="panel-body">
+        <div class="damage-list" id="damage-list"></div>
+        <div style="margin-top:1rem"><button class="btn btn-outline" onclick="addDamage()">+ Schaden hinzufügen</button></div>
+      </div>
+    </div>
+    <div class="btn-row" style="justify-content:space-between">
+      <button class="btn btn-outline" onclick="goTo(1)">← Zurück</button>
+      <button class="btn btn-primary" onclick="goTo(3)">Bericht erstellen →</button>
+    </div>
+  </div>
+
+  <!-- PAGE 3 -->
+  <div class="page" id="page3">
+    <div class="drive-upload-progress" id="upload-progress">
+      <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:.9rem;display:flex;align-items:center;gap:.5rem" id="upload-progress-title">☁️ Wird hochgeladen…</div>
+      <div class="progress-bar-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+      <div class="progress-label"><span id="progress-text">Vorbereitung…</span><span id="progress-pct">0%</span></div>
+    </div>
+
+    <!-- SIGNATURE PANEL -->
+    <div class="panel">
+      <div class="panel-header">✍️ Digitale Unterschriften</div>
+      <div class="panel-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem" id="sig-grid">
+
+          <!-- Gutachter -->
+          <div>
+            <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:.4rem">Gutachter</div>
+            <div class="sig-panel">
+              <div class="sig-panel-header">
+                <span id="sig-gutachter-status">Noch nicht unterschrieben</span>
+                <div class="btn-row" style="gap:.3rem">
+                  <button class="btn btn-outline btn-sm" onclick="clearSig('gutachter')">Löschen</button>
+                  <button class="btn btn-primary btn-sm" onclick="openSigModal('gutachter')">✍️ Unterschreiben</button>
+                </div>
+              </div>
+              <div style="height:80px;background:white;display:flex;align-items:center;justify-content:center;border-bottom:2px solid var(--border)">
+                <img id="sig-gutachter-preview" src="" style="max-height:70px;max-width:100%;display:none">
+                <span id="sig-gutachter-empty" style="font-size:.8rem;color:#ccc;font-style:italic">Keine Unterschrift</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Auftraggeber -->
+          <div>
+            <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:.4rem">Auftraggeber</div>
+            <div class="sig-panel">
+              <div class="sig-panel-header">
+                <span id="sig-auftraggeber-status">Noch nicht unterschrieben</span>
+                <div class="btn-row" style="gap:.3rem">
+                  <button class="btn btn-outline btn-sm" onclick="clearSig('auftraggeber')">Löschen</button>
+                  <button class="btn btn-primary btn-sm" onclick="openSigModal('auftraggeber')">✍️ Unterschreiben</button>
+                </div>
+              </div>
+              <div style="height:80px;background:white;display:flex;align-items:center;justify-content:center;border-bottom:2px solid var(--border)">
+                <img id="sig-auftraggeber-preview" src="" style="max-height:70px;max-width:100%;display:none">
+                <span id="sig-auftraggeber-empty" style="font-size:.8rem;color:#ccc;font-style:italic">Keine Unterschrift</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-header">📄 Schadensbericht</div>
+      <div class="panel-body" id="report-body"></div>
+    </div>
+    <div class="btn-row" style="justify-content:space-between;flex-wrap:wrap;gap:.7rem">
+      <button class="btn btn-outline" onclick="goTo(2)">← Zurück</button>
+      <div class="btn-row" style="flex-wrap:wrap">
+        <button class="btn btn-outline" onclick="downloadAllPhotos()">📎 Fotos</button>
+        <button class="btn btn-dark" onclick="exportPDF()">📄 PDF</button>
+        <button class="btn btn-drive" onclick="uploadToDrive()" id="btn-upload-drive">☁️ In Drive speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ VIEW: ARCHIV ══════════════════════════ -->
+<div class="main-view" id="view-drive">
+
+  <!-- NOT LOGGED IN -->
+  <div id="drive-login-screen">
+    <div class="panel">
+      <div class="panel-body">
+        <div class="oauth-screen">
+          <div style="font-size:3rem;margin-bottom:1rem">☁️</div>
+          <h2>Mit Google Drive verbinden</h2>
+          <p>Melde dich einmalig mit deinem Google-Konto an. Berichte werden automatisch in deinem Drive gespeichert – inklusive PDF und allen Fotos.</p>
+
+          <!-- Step 1: Client ID eingeben -->
+          <div class="oauth-steps">
+            <div class="oauth-step"><div class="oauth-step-num">1</div><div><strong>Google Cloud Console</strong> öffnen → <a href="https://console.cloud.google.com" target="_blank" style="color:var(--drive)">console.cloud.google.com</a></div></div>
+            <div class="oauth-step"><div class="oauth-step-num">2</div><div>Neues Projekt erstellen → <strong>Drive API aktivieren</strong></div></div>
+            <div class="oauth-step"><div class="oauth-step-num">3</div><div>Anmeldedaten → <strong>OAuth 2.0 Client-ID</strong> (Webanwendung) erstellen</div></div>
+            <div class="oauth-step"><div class="oauth-step-num">4</div><div>Autorisierte JS-Ursprünge: <code style="background:var(--bg);padding:.1rem .3rem;border-radius:3px;font-size:.75rem">http://localhost</code> und deine Domain eintragen</div></div>
+            <div class="oauth-step"><div class="oauth-step-num">5</div><div>Client-ID unten einfügen und <strong>Anmelden</strong></div></div>
+          </div>
+
+          <div class="client-id-form">
+            <div class="form-group" style="margin-bottom:1rem">
+              <label>OAuth 2.0 Client-ID</label>
+              <input type="text" id="client-id-input" placeholder="123456789-abc....apps.googleusercontent.com">
+            </div>
+            <button class="btn btn-drive" style="width:100%" onclick="initOAuth()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+              Mit Google anmelden
+            </button>
+            <p style="font-size:.7rem;color:var(--muted);margin-top:.7rem;text-align:center">Oder ohne Google-Konto im Demo-Modus starten</p>
+            <button class="btn btn-outline btn-sm" style="width:100%;margin-top:.3rem" onclick="startDemoMode()">Demo-Modus</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGGED IN: ARCHIVE -->
+  <div id="drive-archive-panel" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.2rem;flex-wrap:wrap;gap:.7rem">
+      <div>
+        <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.4rem;font-weight:800">☁️ Drive Archiv</div>
+        <div style="font-size:.78rem;color:var(--muted);margin-top:.1rem" id="archive-subtitle">Alle gespeicherten Berichte</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-outline btn-sm" onclick="refreshArchive()">🔄 Aktualisieren</button>
+        <button class="btn btn-outline btn-sm" onclick="signOut()">Abmelden</button>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div style="display:flex;gap:1rem;margin-bottom:1.2rem;flex-wrap:wrap">
+      <div class="panel" style="flex:1;min-width:100px;margin-bottom:0"><div class="panel-body" style="padding:.8rem;text-align:center"><div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;font-weight:800;color:var(--drive)" id="stat-total">0</div><div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Berichte</div></div></div>
+      <div class="panel" style="flex:1;min-width:100px;margin-bottom:0"><div class="panel-body" style="padding:.8rem;text-align:center"><div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;font-weight:800;color:var(--accent)" id="stat-schwer">0</div><div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Schwere Schäden</div></div></div>
+      <div class="panel" style="flex:1;min-width:100px;margin-bottom:0"><div class="panel-body" style="padding:.8rem;text-align:center"><div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;font-weight:800;color:var(--success)" id="stat-fotos">0</div><div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Fotos gesamt</div></div></div>
+    </div>
+
+    <!-- Search -->
+    <div class="panel" style="margin-bottom:1rem">
+      <div class="panel-body" style="padding:.8rem 1rem">
+        <div class="form-grid" style="gap:.6rem">
+          <div class="form-group"><label>Suchen</label><input type="text" id="archive-search" placeholder="Kennzeichen, Auftraggeber…" oninput="filterArchive()"></div>
+          <div class="form-group"><label>Schweregrad</label><select id="archive-filter-sev" onchange="filterArchive()"><option value="">Alle</option><option value="leicht">Leicht</option><option value="mittel">Mittel</option><option value="schwer">Schwer</option><option value="totalschaden">Totalschaden</option></select></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="drive-grid" id="drive-grid"></div>
+  </div>
+</div>
+
+</div><!-- /app -->
+
+<!-- SIGNATURE MODAL -->
+<div class="modal-overlay" id="sig-modal">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-title">
+      <span id="sig-modal-title">✍️ Unterschrift</span>
+      <button class="modal-close" onclick="closeModal('sig-modal')">✕</button>
+    </div>
+    <div style="font-size:.8rem;color:var(--muted);margin-bottom:.8rem">Bitte im weißen Feld unterschreiben – mit Maus, Finger oder Stylus.</div>
+    <div class="sig-panel" style="margin-bottom:1rem">
+      <div class="sig-canvas-wrap" id="sig-canvas-wrap">
+        <canvas id="sig-canvas" height="200"></canvas>
+        <div class="sig-placeholder" id="sig-placeholder">Hier unterschreiben…</div>
+      </div>
+      <div class="sig-actions">
+        <button class="btn btn-outline btn-sm" onclick="clearSigCanvas()">🗑 Löschen</button>
+        <span style="flex:1"></span>
+        <span style="font-size:.72rem;color:var(--muted);align-self:center" id="sig-stroke-count"></span>
+      </div>
+    </div>
+    <div class="btn-row" style="justify-content:flex-end">
+      <button class="btn btn-outline" onclick="closeModal('sig-modal')">Abbrechen</button>
+      <button class="btn btn-primary" onclick="saveSig()">✅ Übernehmen</button>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="detail-modal">
+  <div class="modal">
+    <div class="modal-title"><span id="modal-title-text">Details</span><button class="modal-close" onclick="closeModal('detail-modal')">✕</button></div>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<!-- DELETE MODAL -->
+<div class="modal-overlay" id="delete-modal">
+  <div class="modal" style="max-width:340px">
+    <div class="modal-title">🗑 Löschen bestätigen <button class="modal-close" onclick="closeModal('delete-modal')">✕</button></div>
+    <p style="font-size:.88rem;color:var(--muted);margin-bottom:1.5rem">Diesen Bericht wirklich aus dem Archiv entfernen?</p>
+    <div class="btn-row" style="justify-content:flex-end">
+      <button class="btn btn-outline" onclick="closeModal('delete-modal')">Abbrechen</button>
+      <button class="btn btn-danger" id="confirm-delete-btn">Löschen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════════════
+let damages = [], damageCounter = 0;
+let googleUser = null, accessToken = null;
+let demoMode = false;
+let archive = [];
+const ARCHIVE_KEY = 'carinspect_archive_v3';
+const CLIENT_ID_KEY = 'carinspect_client_id';
+const DRIVE_FOLDER_NAME = 'CarInspect Berichte';
+const zones = ['Motorhaube','Dach','Kofferraum','Vorne links','Mitte links','Hinten links','Vorne rechts','Mitte rechts','Hinten rechts','Frontscheibe','Heckscheibe','Unterboden'];
+
+// Signatures
+let signatures = { gutachter: null, auftraggeber: null };
+let sigCtx = null, sigCanvas = null;
+let sigDrawing = false, sigCurrentTarget = null, sigStrokes = 0;
+let sigLastX = 0, sigLastY = 0;
+
+document.getElementById('datum').value = new Date().toISOString().split('T')[0];
+
+// restore saved client id
+const savedClientId = localStorage.getItem(CLIENT_ID_KEY);
+if(savedClientId) document.getElementById('client-id-input').value = savedClientId;
+
+// ══════════════════════════════════════════════════════════════
+//  NAVIGATION
+// ══════════════════════════════════════════════════════════════
+function switchView(v, tabEl) {
+  document.querySelectorAll('.main-view').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(el=>el.classList.remove('active'));
+  document.getElementById('view-'+v).classList.add('active');
+  if(tabEl) tabEl.classList.add('active');
+  if(v==='drive') renderArchive();
+}
+
+function goTo(page) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  for(let i=1;i<=3;i++) {
+    const s=document.getElementById('step'+i);
+    s.classList.remove('active','done');
+    if(i<page) s.classList.add('done');
+    else if(i===page) s.classList.add('active');
+  }
+  document.getElementById('page'+page).classList.add('active');
+  if(page===3) generateReport();
+  window.scrollTo(0,0);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  OAUTH 2.0
+// ══════════════════════════════════════════════════════════════
+function initOAuth() {
+  const clientId = document.getElementById('client-id-input').value.trim();
+  if(!clientId) { alert('Bitte Client-ID eingeben.'); return; }
+  localStorage.setItem(CLIENT_ID_KEY, clientId);
+
+  // Google Identity Services – Token-basierter Flow
+  if(!window.google?.accounts?.oauth2) {
+    alert('Google-Skript noch nicht geladen. Bitte kurz warten und nochmal klicken.');
+    return;
+  }
+
+  const tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: clientId,
+    scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email',
+    callback: async (tokenResponse) => {
+      if(tokenResponse.error) { alert('Anmeldung fehlgeschlagen: ' + tokenResponse.error); return; }
+      accessToken = tokenResponse.access_token;
+      await fetchUserInfo();
+    }
+  });
+  tokenClient.requestAccessToken();
+}
+
+async function fetchUserInfo() {
+  try {
+    const res = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: { Authorization: 'Bearer ' + accessToken }
+    });
+    googleUser = await res.json();
+    onSignedIn();
+  } catch(e) {
+    alert('Fehler beim Laden der Nutzerinfo: ' + e.message);
+  }
+}
+
+function onSignedIn() {
+  // Update nav
+  document.getElementById('nav-user-area').innerHTML = `
+    <div class="user-badge" onclick="signOut()" title="Abmelden">
+      <img class="user-avatar" src="${googleUser.picture||''}" onerror="this.style.display='none'">
+      <span class="user-name">${googleUser.given_name||googleUser.email||'Google'}</span>
+      <span class="drive-dot"></span>
+    </div>`;
+
+  // Show archive
+  document.getElementById('drive-login-screen').style.display = 'none';
+  document.getElementById('drive-archive-panel').style.display = 'block';
+  loadArchive();
+  renderArchive();
+}
+
+function signOut() {
+  if(!confirm('Von Google abmelden?')) return;
+  accessToken = null; googleUser = null;
+  document.getElementById('nav-user-area').innerHTML = '';
+  document.getElementById('drive-login-screen').style.display = 'block';
+  document.getElementById('drive-archive-panel').style.display = 'none';
+}
+
+function startDemoMode() {
+  demoMode = true;
+  googleUser = { given_name:'Demo', picture:'' };
+  onSignedIn();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  DAMAGE
+// ══════════════════════════════════════════════════════════════
+function addDamage() {
+  damageCounter++;
+  damages.push({ id:'dmg_'+Date.now(), bereich:[], beschreibung:'', schwere:'', fotos:[], perspektiven:[] });
+  renderDamages();
+}
+function removeDamage(id) { damages=damages.filter(d=>d.id!==id); renderDamages(); }
+
+function renderDamages() {
+  const list = document.getElementById('damage-list');
+  if(!damages.length) { list.innerHTML='<p style="color:var(--muted);font-size:.85rem;text-align:center;padding:2rem">Noch keine Schäden. Klicke auf + Schaden hinzufügen.</p>'; return; }
+  list.innerHTML='';
+  damages.forEach((d,idx)=>{
+    const el=document.createElement('div'); el.className='damage-item';
+    el.innerHTML=`<div class="damage-item-header"><div class="damage-num">SCHADEN #${idx+1}</div><button class="btn btn-danger btn-sm" onclick="removeDamage('${d.id}')">✕ Entfernen</button></div>
+    <div class="damage-item-body">
+      <div class="car-diagram-wrap"><p>Betroffene Zone(n) auswählen:</p><div class="car-zones">${zones.map(z=>`<div class="zone-btn${d.bereich.includes(z)?' selected':''}" onclick="toggleZone('${d.id}','${z}',this)">${z}</div>`).join('')}</div></div>
+      <div class="form-group"><label>Beschreibung</label><textarea placeholder="z.B. Delle ca. 10x5cm, Lackabplatzer…" oninput="updateDamage('${d.id}','beschreibung',this.value)">${d.beschreibung}</textarea></div>
+      <div class="form-group"><label>Schweregrad</label><div class="severity-row">${['leicht','mittel','schwer','totalschaden'].map(s=>`<button class="sev-btn${d.schwere===s?' active':''}" data-sev="${s}" onclick="setSeverity('${d.id}','${s}',this)">${s}</button>`).join('')}</div></div>
+      <div class="form-group"><label>Fotos – Perspektive wählen</label>
+        <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.6rem" id="persp-btns-${d.id}">
+          ${['Übersicht vorne','Übersicht hinten','Links','Rechts','Innenraum','Detail'].map(p=>`
+            <button class="persp-btn${(d.perspektiven||[]).includes(p)?' active':''}" onclick="togglePersp('${d.id}','${p}',this)">${p}</button>
+          `).join('')}
+        </div>
+        <div class="photo-zone">
+          <input type="file" accept="image/*" multiple onchange="handlePhotos('${d.id}',this)">
+          <div class="photo-zone-label">📷 <strong>Fotos auswählen</strong>
+            <span id="persp-hint-${d.id}" style="display:block;font-size:.7rem;margin-top:.2rem;color:var(--accent)">${(d.perspektiven||[]).length?'Perspektive: '+(d.perspektiven||[]).join(', '):'Bitte oben Perspektive vorwählen'}</span>
+          </div>
+        </div>
+        <div class="photo-previews" id="photos-${d.id}">${d.fotos.map((f,fi)=>`
+          <div class="photo-thumb">
+            <img src="${f.url}" title="${f.perspektive||''}">
+            ${f.perspektive?`<div style="position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.55);color:white;font-size:.5rem;padding:.15rem .3rem;text-align:center;line-height:1.2">${f.perspektive}</div>`:''}
+            <button class="del-photo" onclick="removePhoto('${d.id}',${fi})">✕</button>
+          </div>`).join('')}
+        </div>
+      </div>
+    </div>`;
+    list.appendChild(el);
+  });
+}
+
+function toggleZone(id,zone,el) { const d=damages.find(x=>x.id===id); if(d.bereich.includes(zone)){d.bereich=d.bereich.filter(z=>z!==zone);el.classList.remove('selected');}else{d.bereich.push(zone);el.classList.add('selected');} }
+function setSeverity(id,sev,btn) { damages.find(x=>x.id===id).schwere=sev; btn.closest('.severity-row').querySelectorAll('.sev-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
+function updateDamage(id,field,val) { const d=damages.find(x=>x.id===id); if(d) d[field]=val; }
+function togglePersp(id, persp, btn) {
+  const d = damages.find(x=>x.id===id);
+  if(!d.perspektiven) d.perspektiven = [];
+  if(d.perspektiven.includes(persp)) {
+    d.perspektiven = d.perspektiven.filter(p=>p!==persp);
+    btn.classList.remove('active');
+  } else {
+    d.perspektiven.push(persp);
+    btn.classList.add('active');
+  }
+  const hint = document.getElementById('persp-hint-'+id);
+  if(hint) hint.textContent = d.perspektiven.length ? 'Perspektive: '+d.perspektiven.join(', ') : 'Bitte oben Perspektive vorwählen';
+}
+
+function handlePhotos(id,input) {
+  const d=damages.find(x=>x.id===id);
+  const perspektive = (d.perspektiven||[]).join(', ') || '';
+  Array.from(input.files).forEach(file=>{ const r=new FileReader(); r.onload=e=>{
+    d.fotos.push({url:e.target.result, name:file.name, perspektive});
+    const prev=document.getElementById('photos-'+id);
+    const fi=d.fotos.length-1;
+    const t=document.createElement('div'); t.className='photo-thumb';
+    t.innerHTML=`<img src="${e.target.result}" title="${perspektive}">
+      ${perspektive?`<div style="position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.55);color:white;font-size:.5rem;padding:.15rem .3rem;text-align:center;line-height:1.2">${perspektive}</div>`:''}
+      <button class="del-photo" onclick="removePhoto('${id}',${fi})">✕</button>`;
+    prev.appendChild(t);
+  }; r.readAsDataURL(file); });
+}
+function removePhoto(id,idx) { const d=damages.find(x=>x.id===id); d.fotos.splice(idx,1); const prev=document.getElementById('photos-'+id); prev.querySelectorAll('.photo-thumb')[idx].remove(); prev.querySelectorAll('.del-photo').forEach((b,i)=>b.setAttribute('onclick',`removePhoto('${id}',${i})`)); }
+
+// ══════════════════════════════════════════════════════════════
+//  REPORT
+// ══════════════════════════════════════════════════════════════
+function getFormData() {
+  const f=id=>document.getElementById(id)?.value||'';
+  return { kfz:f('kfz')||'–', typ:f('typ')||'–', hersteller:f('hersteller'), modell:f('modell'), baujahr:f('baujahr'), farbe:f('farbe'), fin:f('fin'), km:f('km'), kunde:f('kunde')||'–', datum:f('datum'), gutachter:f('gutachter')||'–', auftrag:f('auftrag')||'–' };
+}
+function sevClass(s) { return {leicht:'sev-leicht',mittel:'sev-mittel',schwer:'sev-schwer',totalschaden:'sev-totalschaden'}[s]||''; }
+
+function generateReport() {
+  const fd=getFormData();
+  const datum=fd.datum?new Date(fd.datum).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}):'–';
+  const fahrzeug=[fd.hersteller,fd.modell].filter(Boolean).join(' ')||'–';
+  const dmgHTML=damages.length===0?'<p style="color:var(--muted);font-size:.85rem">Keine Schäden erfasst.</p>':damages.map((d,i)=>`<div class="damage-report-item"><h4>Schaden #${i+1} ${d.bereich.length?`<span style="font-weight:400;font-size:.8rem;color:var(--muted)">${d.bereich.join(', ')}</span>`:''} ${d.schwere?`<span class="damage-badge ${sevClass(d.schwere)}">${d.schwere}</span>`:''}</h4>${d.beschreibung?`<p style="font-size:.85rem;color:#444;line-height:1.5">${d.beschreibung}</p>`:''}${d.fotos.length?`<div class="report-photos">${d.fotos.map(f=>`<div style="text-align:center"><img src="${f.url}" style="display:block">${f.perspektive?`<div style="font-size:.6rem;color:var(--muted);margin-top:.2rem">${f.perspektive}</div>`:''}</div>`).join('')}</div>`:''}</div>`).join('');
+  document.getElementById('report-body').innerHTML=`<div class="report-preview" id="printable"><div class="report-header"><div><div class="report-title">CAR<span>INSPECT</span></div><div style="font-size:.8rem;color:var(--muted);margin-top:.3rem;font-family:'Barlow Condensed',sans-serif;letter-spacing:.05em">SCHADENSDOKUMENTATION</div></div><div class="report-meta">Auftrag: <strong>${fd.auftrag}</strong><br>Datum: <strong>${datum}</strong><br>Gutachter: <strong>${fd.gutachter}</strong></div></div><div class="report-section"><h3>Fahrzeugdaten</h3><div class="report-row"><strong>Kennzeichen:</strong><b style="font-size:1rem">${fd.kfz}</b></div><div class="report-row"><strong>Fahrzeug:</strong>${fahrzeug}</div><div class="report-row"><strong>Telefon:</strong>${fd.typ}</div>${fd.farbe?`<div class="report-row"><strong>Farbe:</strong>${fd.farbe}</div>`:''}${fd.fin?`<div class="report-row"><strong>FIN:</strong><span style="font-family:monospace">${fd.fin.toUpperCase()}</span></div>`:''}${fd.km?`<div class="report-row"><strong>Kilometerstand:</strong>${parseInt(fd.km).toLocaleString('de-DE')} km</div>`:''}</div><div class="report-section"><h3>Auftraggeber</h3><div class="report-row"><strong>Name / Firma:</strong>${fd.kunde}</div>${fd.baujahr?`<div class="report-row"><strong>E-Mail:</strong>${fd.baujahr}</div>`:''}</div><div class="report-section"><h3>Schäden (${damages.length})</h3>${dmgHTML}</div><div style="margin-top:2rem;padding-top:1rem;border-top:1px solid var(--border);display:flex;justify-content:space-between"><div><p style="font-size:.75rem;color:var(--muted)">Unterschrift Gutachter</p><div style="width:180px;height:40px;border-bottom:1.5px solid #333;margin-top:1.5rem"></div><p style="font-size:.75rem;color:var(--muted);margin-top:.3rem">${fd.gutachter}</p></div><div style="text-align:right"><p style="font-size:.75rem;color:var(--muted)">Unterschrift Auftraggeber</p><div style="width:180px;height:40px;border-bottom:1.5px solid #333;margin-top:1.5rem"></div><p style="font-size:.75rem;color:var(--muted);margin-top:.3rem">${fd.kunde}</p></div></div></div>`;
+}
+
+function buildPDF() {
+  const {jsPDF}=window.jspdf, doc=new jsPDF({unit:'mm',format:'a4'});
+  const fd=getFormData(), margin=15, pw=210, cw=pw-margin*2; let y=margin;
+  const cpb=(n=10)=>{if(y+n>282){doc.addPage();y=margin;}};
+  doc.setFillColor(26,26,24);doc.rect(0,0,210,18,'F');
+  doc.setTextColor(255,255,255);doc.setFontSize(14);doc.setFont('helvetica','bold');doc.text('CARINSPECT',margin,12);
+  doc.setFontSize(8);doc.setFont('helvetica','normal');doc.text('SCHADENSDOKUMENTATION',margin+42,12);
+  doc.setTextColor(230,58,30);
+  const datum=fd.datum!=='–'?new Date(fd.datum).toLocaleDateString('de-DE'):'–';
+  doc.text(`Auftrag: ${fd.auftrag}  |  Datum: ${datum}  |  Gutachter: ${fd.gutachter}`,pw-margin,12,{align:'right'});
+  y=26;doc.setDrawColor(230,58,30);doc.setLineWidth(.8);doc.line(margin,y,pw-margin,y);y+=6;
+  doc.setTextColor(26,26,24);doc.setFontSize(10);doc.setFont('helvetica','bold');doc.text('FAHRZEUGDATEN',margin,y);y+=5;
+  doc.setDrawColor(200,200,195);doc.setLineWidth(.3);doc.line(margin,y,pw-margin,y);y+=4;
+  const fahr=[fd.hersteller,fd.modell,fd.baujahr].filter(s=>s&&s!=='–').join(' ')||'–';
+  [['Kennzeichen',fd.kfz.toUpperCase()],['Fahrzeug',fahr],['Telefon',fd.typ],['Farbe',fd.farbe],['E-Mail',fd.baujahr],['Kilometerstand',fd.km!=='–'?parseInt(fd.km).toLocaleString('de-DE')+' km':'–'],['Auftraggeber',fd.kunde]].forEach(([l,v])=>{
+    if(!v||v==='–')return;cpb(6);doc.setFont('helvetica','bold');doc.setTextColor(120,120,110);doc.setFontSize(9);doc.text(l+':',margin,y);doc.setFont('helvetica','normal');doc.setTextColor(26,26,24);doc.text(v,margin+42,y);y+=5.5;
+  });
+  y+=4;doc.setFontSize(10);doc.setFont('helvetica','bold');doc.setTextColor(26,26,24);doc.text(`SCHÄDEN (${damages.length})`,margin,y);y+=5;
+  doc.setDrawColor(200,200,195);doc.setLineWidth(.3);doc.line(margin,y,pw-margin,y);y+=5;
+  damages.forEach((d,i)=>{
+    cpb(14);doc.setFillColor(247,247,244);doc.rect(margin,y-4,cw,8,'F');
+    doc.setFontSize(9);doc.setFont('helvetica','bold');doc.setTextColor(230,58,30);doc.text(`SCHADEN #${i+1}`,margin+2,y);
+    if(d.schwere){const c={leicht:[45,138,78],mittel:[217,119,6],schwer:[230,58,30],totalschaden:[26,26,24]}[d.schwere]||[100,100,100];doc.setFillColor(...c);const t=d.schwere.toUpperCase(),w=doc.getTextWidth(t)+4;doc.rect(pw-margin-w,y-3.5,w,5.5,'F');doc.setTextColor(255,255,255);doc.setFontSize(7);doc.text(t,pw-margin-w/2,y,{align:'center'});}
+    y+=6;
+    if(d.bereich.length){doc.setFont('helvetica','normal');doc.setTextColor(100,100,95);doc.setFontSize(8);doc.text('Zone: '+d.bereich.join(', '),margin+2,y);y+=5;}
+    if(d.beschreibung){cpb(8);doc.setTextColor(50,50,50);doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.splitTextToSize(d.beschreibung,cw-4).forEach(l=>{cpb(6);doc.text(l,margin+2,y);y+=4.5;});}
+    if(d.fotos.length){cpb(50);doc.setFont('helvetica','bold');doc.setTextColor(120,120,110);doc.setFontSize(8);doc.text('Fotos:',margin+2,y);y+=4;let px=margin+2;d.fotos.forEach(f=>{if(px+40>pw-margin){px=margin+2;y+=44;cpb(44);}try{doc.addImage(f.url,'JPEG',px,y,40,40);doc.setDrawColor(200,200,195);doc.setLineWidth(.2);doc.rect(px,y,40,40);}catch(e){}px+=44;});y+=44;}
+    y+=5;cpb(4);doc.setDrawColor(220,220,215);doc.setLineWidth(.2);doc.line(margin,y,pw-margin,y);y+=6;
+  });
+  return doc;
+}
+
+async function exportPDF() { const fd=getFormData(); const datum=fd.datum!=='–'?new Date(fd.datum).toLocaleDateString('de-DE').replace(/\./g,'-'):'datum'; buildPDF().save(`CarInspect_${fd.kfz.replace(/\s/g,'')}_${datum}.pdf`); }
+function downloadAllPhotos() { const all=damages.flatMap((d,di)=>d.fotos.map((f,fi)=>({url:f.url,name:`Schaden${di+1}_Foto${fi+1}.jpg`}))); if(!all.length){alert('Keine Fotos vorhanden.');return;} all.forEach((p,i)=>setTimeout(()=>{const a=document.createElement('a');a.href=p.url;a.download=p.name;document.body.appendChild(a);a.click();document.body.removeChild(a);},i*300)); }
+
+// ══════════════════════════════════════════════════════════════
+//  GOOGLE DRIVE UPLOAD
+// ══════════════════════════════════════════════════════════════
+async function driveUploadFile(name, mimeType, content, folderId) {
+  // Multipart upload to Drive API
+  const boundary = 'carinspect_boundary_' + Date.now();
+  const base64 = (typeof content === 'string' && content.startsWith('data:'))
+    ? content.split(',')[1]
+    : btoa(unescape(encodeURIComponent(content)));
+
+  const metadata = JSON.stringify({ name, mimeType, parents: folderId ? [folderId] : [] });
+  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\nContent-Transfer-Encoding: base64\r\n\r\n${base64}\r\n--${boundary}--`;
+
+  const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink,webContentLink', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer '+accessToken, 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body
+  });
+  if(!res.ok) { const e=await res.json(); throw new Error(e.error?.message||'Upload fehlgeschlagen'); }
+  return await res.json();
+}
+
+async function getOrCreateFolder(name) {
+  // Search for existing folder
+  const q = encodeURIComponent(`name='${name}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
+    headers: { Authorization: 'Bearer '+accessToken }
+  });
+  const data = await res.json();
+  if(data.files?.length) return data.files[0].id;
+  // Create folder
+  const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer '+accessToken, 'Content-Type':'application/json' },
+    body: JSON.stringify({ name, mimeType:'application/vnd.google-apps.folder' })
+  });
+  const folder = await createRes.json();
+  return folder.id;
+}
+
+async function setFilePublic(fileId) {
+  await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer '+accessToken, 'Content-Type':'application/json' },
+    body: JSON.stringify({ role:'reader', type:'anyone' })
+  });
+}
+
+async function uploadToDrive() {
+  if(!googleUser) {
+    if(confirm('Du bist nicht angemeldet. Demo-Modus nutzen?')) { startDemoMode(); }
+    else { switchView('drive', document.getElementById('tab-drive')); return; }
+  }
+
+  const btn = document.getElementById('btn-upload-drive');
+  const progressWrap = document.getElementById('upload-progress');
+  const bar = document.getElementById('progress-bar');
+  const text = document.getElementById('progress-text');
+  const pct = document.getElementById('progress-pct');
+  const titleEl = document.getElementById('upload-progress-title');
+
+  const setP = (p,t) => { bar.style.width=p+'%'; pct.textContent=p+'%'; text.textContent=t; };
+  progressWrap.style.display='block'; btn.disabled=true;
+
+  try {
+    const fd = getFormData();
+    const datum = fd.datum?new Date(fd.datum).toLocaleDateString('de-DE'):'–';
+    const folderLabel = `${fd.kfz}_${datum.replace(/\./g,'-')}_${fd.auftrag!=='–'?fd.auftrag:''}`.replace(/\s/g,'');
+
+    setP(5, 'PDF wird erstellt…'); await sleep(200);
+    const pdfDoc = buildPDF();
+    const pdfDataUri = pdfDoc.output('datauristring');
+
+    let folderId = null, driveLink = null, pdfLink = null;
+
+    if(!demoMode && accessToken) {
+      setP(15, 'Drive-Ordner wird vorbereitet…'); await sleep(100);
+      const rootFolderId = await getOrCreateFolder(DRIVE_FOLDER_NAME);
+
+      setP(25, 'Unterordner wird erstellt…'); await sleep(100);
+      // Create subfolder for this report
+      const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,webViewLink', {
+        method:'POST',
+        headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
+        body:JSON.stringify({name:folderLabel,mimeType:'application/vnd.google-apps.folder',parents:[rootFolderId]})
+      });
+      const subFolder = await createRes.json();
+      folderId = subFolder.id;
+      driveLink = `https://drive.google.com/drive/folders/${folderId}`;
+
+      setP(40, 'PDF wird hochgeladen…'); await sleep(100);
+      const pdfFile = await driveUploadFile(`Bericht_${folderLabel}.pdf`, 'application/pdf', pdfDataUri, folderId);
+      await setFilePublic(pdfFile.id);
+      pdfLink = pdfFile.webViewLink;
+
+      // Upload photos
+      const allPhotos = damages.flatMap((d,di)=>d.fotos.map((f,fi)=>({...f, name:`Schaden${di+1}_Foto${fi+1}.jpg`})));
+      if(allPhotos.length) {
+        setP(55, `0 / ${allPhotos.length} Fotos hochgeladen…`);
+        for(let i=0;i<allPhotos.length;i++) {
+          await driveUploadFile(allPhotos[i].name, 'image/jpeg', allPhotos[i].url, folderId);
+          const p = 55 + Math.round(((i+1)/allPhotos.length)*35);
+          setP(p, `${i+1} / ${allPhotos.length} Fotos hochgeladen…`);
+        }
+      }
+    }
+
+    setP(95, 'Archiv wird aktualisiert…'); await sleep(150);
+
+    const entry = {
+      id: 'ci_'+Date.now(),
+      datum: new Date().toISOString(),
+      kfz:fd.kfz, typ:fd.typ, hersteller:fd.hersteller, modell:fd.modell,
+      baujahr:fd.baujahr, farbe:fd.farbe, kunde:fd.kunde,
+      gutachter:fd.gutachter, auftrag:fd.auftrag,
+      schadensAnzahl:damages.length,
+      schwereGrad:damages.map(d=>d.schwere).filter(Boolean),
+      maxSchwere:damages.reduce((max,d)=>{const o={leicht:1,mittel:2,schwer:3,totalschaden:4};return(o[d.schwere]||0)>(o[max]||0)?d.schwere:max;},''),
+      totalFotos:damages.reduce((s,d)=>s+d.fotos.length,0),
+      fotoPreview:damages[0]?.fotos[0]?.url||null,
+      bereiche:[...new Set(damages.flatMap(d=>d.bereich))],
+      beschreibungen:damages.map(d=>d.beschreibung).filter(Boolean),
+      fotos:damages.flatMap((d,di)=>d.fotos.map((f,fi)=>({url:f.url,name:`Schaden${di+1}_Foto${fi+1}.jpg`}))),
+      pdf:pdfDataUri,
+      driveLink, pdfLink,
+      driveMode:demoMode?'lokal':'drive',
+      uploadedBy:googleUser?.email||'Demo'
+    };
+
+    archive.unshift(entry);
+    saveArchive();
+    setP(100, '✅ Erfolgreich in Drive gespeichert!');
+    titleEl.textContent = '✅ Hochgeladen!';
+
+    setTimeout(()=>{ progressWrap.style.display='none'; bar.style.width='0%'; titleEl.textContent='☁️ Wird hochgeladen…'; btn.disabled=false; },2500);
+    setTimeout(()=>{ document.getElementById('tab-drive').click(); },2700);
+
+  } catch(e) {
+    setP(0,'❌ Fehler: '+e.message); btn.disabled=false;
+    console.error(e);
+  }
+}
+
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+// ══════════════════════════════════════════════════════════════
+//  ARCHIVE
+// ══════════════════════════════════════════════════════════════
+function loadArchive() { try{archive=JSON.parse(localStorage.getItem(ARCHIVE_KEY))||[];}catch{archive=[];} }
+function saveArchive() { try{localStorage.setItem(ARCHIVE_KEY,JSON.stringify(archive));}catch(e){console.warn(e);} }
+
+function renderArchive() {
+  loadArchive();
+  const grid=document.getElementById('drive-grid');
+  if(!grid) return;
+  const search=(document.getElementById('archive-search')?.value||'').toLowerCase();
+  const sevF=document.getElementById('archive-filter-sev')?.value||'';
+  const filtered=archive.filter(e=>{
+    const ms=!search||(e.kfz||'').toLowerCase().includes(search)||(e.kunde||'').toLowerCase().includes(search)||(e.auftrag||'').toLowerCase().includes(search)||(e.hersteller||'').toLowerCase().includes(search);
+    const ms2=!sevF||(e.schwereGrad||[]).includes(sevF)||e.maxSchwere===sevF;
+    return ms&&ms2;
+  });
+  document.getElementById('stat-total').textContent=archive.length;
+  document.getElementById('stat-schwer').textContent=archive.filter(e=>e.maxSchwere==='schwer'||e.maxSchwere==='totalschaden').length;
+  document.getElementById('stat-fotos').textContent=archive.reduce((s,e)=>s+(e.totalFotos||0),0);
+  document.getElementById('archive-subtitle').textContent=`${filtered.length} von ${archive.length} Berichten`;
+  if(!filtered.length){grid.innerHTML=`<div class="drive-empty"><div style="font-size:2rem">📂</div><p>${archive.length===0?'Noch keine Berichte. Erstelle einen Bericht und klicke auf „In Drive speichern".':'Keine Berichte gefunden.'}</p></div>`;return;}
+  grid.innerHTML='';
+  filtered.forEach(e=>{
+    const datum=new Date(e.datum).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+    const fahrzeug=[e.hersteller,e.modell,e.baujahr].filter(Boolean).join(' ')||'–';
+    const card=document.createElement('div'); card.className='drive-card';
+    card.innerHTML=`
+      <div class="drive-card-thumb" style="${!e.fotoPreview?'':''}">
+        ${e.fotoPreview?`<img src="${e.fotoPreview}">`:`<span style="font-size:2.5rem;opacity:.25">🚗</span>`}
+        ${e.maxSchwere?`<div style="position:absolute;top:8px;right:8px"><span class="damage-badge ${sevClass(e.maxSchwere)}">${e.maxSchwere}</span></div>`:''}
+        <div style="position:absolute;bottom:6px;left:8px;font-family:'Barlow Condensed',sans-serif;font-size:1.1rem;font-weight:800;color:white;text-shadow:0 1px 6px rgba(0,0,0,.7)">${e.kfz||'–'}</div>
+      </div>
+      <div class="drive-card-body">
+        <div class="drive-card-kfz">${fahrzeug}</div>
+        <div class="drive-card-meta">👤 ${e.kunde||'–'}<br>📅 ${datum} · 📋 ${e.schadensAnzahl||0} Schäden · 📷 ${e.totalFotos||0} Fotos</div>
+        <div class="drive-card-actions">
+          <button class="btn btn-outline btn-sm" onclick="showDetail('${e.id}')">👁 Details</button>
+          <button class="btn btn-outline btn-sm" onclick="downloadEntry('${e.id}')">📄 PDF</button>
+          ${e.fotos?.length?`<button class="btn btn-outline btn-sm" onclick="downloadEntryPhotos('${e.id}')">📎 Fotos</button>`:''}
+          <button class="btn btn-danger btn-sm" onclick="confirmDelete('${e.id}')">🗑</button>
+        </div>
+        <div style="margin-top:.5rem;font-size:.7rem">
+          ${e.driveLink?`<a class="drive-link-badge" href="${e.driveLink}" target="_blank">☁️ In Drive öffnen</a>`:
+            `<span style="color:var(--muted)">💾 Lokal gespeichert</span>`}
+        </div>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+function filterArchive() { renderArchive(); }
+function refreshArchive() { loadArchive(); renderArchive(); }
+
+function showDetail(id) {
+  const e=archive.find(x=>x.id===id); if(!e) return;
+  const datum=new Date(e.datum).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+  const fahrzeug=[e.hersteller,e.modell,e.baujahr].filter(Boolean).join(' ')||'–';
+  document.getElementById('modal-title-text').textContent=`${e.kfz} – ${datum}`;
+  document.getElementById('modal-content').innerHTML=`
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem 1.5rem;font-size:.85rem;margin-bottom:1.2rem">
+      <div><div style="font-size:.65rem;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.06em">Kennzeichen</div><div style="font-weight:800;font-family:'Barlow Condensed',sans-serif;font-size:1.2rem">${e.kfz}</div></div>
+      <div><div style="font-size:.65rem;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.06em">Fahrzeug</div><div>${fahrzeug}</div></div>
+      <div><div style="font-size:.65rem;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.06em">Auftraggeber</div><div>${e.kunde||'–'}</div></div>
+      <div><div style="font-size:.65rem;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.06em">Gutachter</div><div>${e.gutachter||'–'}</div></div>
+      <div><div style="font-size:.65rem;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.06em">Datum</div><div>${datum}</div></div>
+      <div><div style="font-size:.65rem;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.06em">Auftrag Nr.</div><div>${e.auftrag||'–'}</div></div>
+    </div>
+    ${e.bereiche?.length?`<div style="border-top:1px solid var(--border);padding-top:.8rem;margin-bottom:.8rem"><div style="font-size:.65rem;font-weight:700;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem">Schadenszonen</div><div style="display:flex;gap:.3rem;flex-wrap:wrap">${e.bereiche.map(b=>`<span class="damage-badge" style="background:var(--surface2);color:var(--text)">${b}</span>`).join('')}</div></div>`:''}
+    ${e.schwereGrad?.length?`<div style="border-top:1px solid var(--border);padding-top:.8rem;margin-bottom:.8rem"><div style="font-size:.65rem;font-weight:700;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem">Schweregrade</div><div style="display:flex;gap:.3rem;flex-wrap:wrap">${e.schwereGrad.map(s=>`<span class="damage-badge ${sevClass(s)}">${s}</span>`).join('')}</div></div>`:''}
+    ${e.fotos?.length?`<div style="border-top:1px solid var(--border);padding-top:.8rem;margin-bottom:.8rem"><div style="font-size:.65rem;font-weight:700;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem">Fotos (${e.fotos.length})</div><div style="display:flex;gap:.4rem;flex-wrap:wrap">${e.fotos.map(f=>`<img src="${f.url}" style="width:72px;height:72px;object-fit:cover;border-radius:4px;border:1px solid var(--border)">`).join('')}</div></div>`:''}
+    <div class="btn-row" style="margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;flex-wrap:wrap">
+      <button class="btn btn-dark btn-sm" onclick="downloadEntry('${e.id}')">📄 PDF</button>
+      ${e.fotos?.length?`<button class="btn btn-outline btn-sm" onclick="downloadEntryPhotos('${e.id}')">📎 Fotos</button>`:''}
+      ${e.driveLink?`<a class="drive-link-badge" href="${e.driveLink}" target="_blank" style="text-decoration:none">☁️ In Drive öffnen</a>`:''}
+    </div>`;
+  openModal('detail-modal');
+}
+
+function downloadEntry(id) { const e=archive.find(x=>x.id===id); if(!e?.pdf)return; const a=document.createElement('a');a.href=e.pdf;a.download=`CarInspect_${e.kfz.replace(/\s/g,'')}.pdf`;document.body.appendChild(a);a.click();document.body.removeChild(a); }
+function downloadEntryPhotos(id) { const e=archive.find(x=>x.id===id); if(!e?.fotos?.length){alert('Keine Fotos.');return;} e.fotos.forEach((f,i)=>setTimeout(()=>{const a=document.createElement('a');a.href=f.url;a.download=f.name;document.body.appendChild(a);a.click();document.body.removeChild(a);},i*300)); }
+function confirmDelete(id) { document.getElementById('confirm-delete-btn').onclick=()=>{archive=archive.filter(x=>x.id!==id);saveArchive();renderArchive();closeModal('delete-modal');}; openModal('delete-modal'); }
+function openModal(id){document.getElementById(id).classList.add('open');}
+function closeModal(id){document.getElementById(id).classList.remove('open');}
+
+function resetAll() {
+  if(!confirm('Neuen Vorgang starten?')) return;
+  damages=[];damageCounter=0;
+  document.querySelectorAll('input[type=text],input[type=number],textarea').forEach(el=>el.value='');
+  document.querySelectorAll('select').forEach(el=>el.selectedIndex=0);
+  document.getElementById('datum').value=new Date().toISOString().split('T')[0];
+  renderDamages();
+  document.getElementById('tab-erfassung').click();
+  goTo(1);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  DIGITAL SIGNATURE
+// ══════════════════════════════════════════════════════════════
+function openSigModal(target) {
+  sigCurrentTarget = target;
+  const label = target === 'gutachter' ? 'Gutachter' : 'Auftraggeber';
+  document.getElementById('sig-modal-title').textContent = `✍️ Unterschrift – ${label}`;
+  openModal('sig-modal');
+
+  // Init canvas
+  sigCanvas = document.getElementById('sig-canvas');
+  sigCtx = sigCanvas.getContext('2d');
+  // Set canvas width to match display size
+  const wrap = document.getElementById('sig-canvas-wrap');
+  sigCanvas.width = wrap.offsetWidth || 500;
+  sigCanvas.height = 200;
+  sigStrokes = 0;
+  clearSigCanvas();
+
+  // If there's already a signature, load it
+  if(signatures[target]) {
+    const img = new Image();
+    img.onload = () => sigCtx.drawImage(img, 0, 0);
+    img.src = signatures[target];
+    document.getElementById('sig-placeholder').style.opacity = '0';
+  }
+
+  bindSigEvents();
+}
+
+function bindSigEvents() {
+  sigCanvas.onmousedown  = e => startDraw(e.offsetX, e.offsetY);
+  sigCanvas.onmousemove  = e => { if(sigDrawing) draw(e.offsetX, e.offsetY); };
+  sigCanvas.onmouseup    = () => endDraw();
+  sigCanvas.onmouseleave = () => endDraw();
+
+  sigCanvas.ontouchstart = e => { e.preventDefault(); const t=getTouchPos(e); startDraw(t.x,t.y); };
+  sigCanvas.ontouchmove  = e => { e.preventDefault(); if(sigDrawing){const t=getTouchPos(e);draw(t.x,t.y);} };
+  sigCanvas.ontouchend   = () => endDraw();
+}
+
+function getTouchPos(e) {
+  const rect = sigCanvas.getBoundingClientRect();
+  const scaleX = sigCanvas.width / rect.width;
+  const scaleY = sigCanvas.height / rect.height;
+  const touch = e.touches[0];
+  return { x: (touch.clientX - rect.left) * scaleX, y: (touch.clientY - rect.top) * scaleY };
+}
+
+function startDraw(x, y) {
+  sigDrawing = true;
+  sigLastX = x; sigLastY = y;
+  sigCtx.beginPath();
+  sigCtx.moveTo(x, y);
+  document.getElementById('sig-placeholder').style.opacity = '0';
+}
+
+function draw(x, y) {
+  sigCtx.lineWidth = 2.5;
+  sigCtx.lineCap = 'round';
+  sigCtx.lineJoin = 'round';
+  sigCtx.strokeStyle = '#1a1a18';
+  sigCtx.beginPath();
+  sigCtx.moveTo(sigLastX, sigLastY);
+  sigCtx.lineTo(x, y);
+  sigCtx.stroke();
+  sigLastX = x; sigLastY = y;
+}
+
+function endDraw() {
+  if(sigDrawing) { sigStrokes++; document.getElementById('sig-stroke-count').textContent = sigStrokes > 0 ? '' : ''; }
+  sigDrawing = false;
+}
+
+function clearSigCanvas() {
+  if(!sigCtx || !sigCanvas) return;
+  sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+  sigStrokes = 0;
+  document.getElementById('sig-placeholder').style.opacity = '1';
+}
+
+function saveSig() {
+  if(!sigCanvas || !sigCurrentTarget) return;
+  // Check if canvas has content
+  const data = sigCtx.getImageData(0, 0, sigCanvas.width, sigCanvas.height).data;
+  const hasContent = data.some(v => v !== 0);
+  if(!hasContent) { alert('Bitte zuerst unterschreiben.'); return; }
+
+  const dataUrl = sigCanvas.toDataURL('image/png');
+  signatures[sigCurrentTarget] = dataUrl;
+
+  // Update preview
+  const preview = document.getElementById(`sig-${sigCurrentTarget}-preview`);
+  const empty   = document.getElementById(`sig-${sigCurrentTarget}-empty`);
+  const status  = document.getElementById(`sig-${sigCurrentTarget}-status`);
+  preview.src = dataUrl;
+  preview.style.display = 'block';
+  empty.style.display = 'none';
+  status.innerHTML = `<span class="sig-done-badge">✅ Unterschrieben</span>`;
+
+  closeModal('sig-modal');
+
+  // Refresh report if on page 3
+  if(document.getElementById('page3').classList.contains('active')) generateReport();
+}
+
+function clearSig(target) {
+  signatures[target] = null;
+  const preview = document.getElementById(`sig-${target}-preview`);
+  const empty   = document.getElementById(`sig-${target}-empty`);
+  const status  = document.getElementById(`sig-${target}-status`);
+  preview.src = ''; preview.style.display = 'none';
+  empty.style.display = 'block';
+  status.textContent = 'Noch nicht unterschrieben';
+  if(document.getElementById('page3').classList.contains('active')) generateReport();
+}
+
+// ── Init ───────────────────────────────────────────────────────
+renderDamages();
+loadArchive();
+</script>
+</body>
+</html>
